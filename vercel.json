@@ -1,8 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/cron/daily?key=tiger_gym_megrine_cron_key",
+      "path": "/api/cron/daily",
       "schedule": "0 0 * * *"
     }
   ]
-}  
+}

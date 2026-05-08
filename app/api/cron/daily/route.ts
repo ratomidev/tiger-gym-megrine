@@ -1,127 +1,100 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { expireOverdueSubscriptions } from "@/lib/expireSubscriptions";
 
+/**
+ * Nightly cron endpoint.
+ *
+ * Scheduled by `vercel.json` at `0 0 * * *` (midnight UTC).
+ * On Vercel Hobby the scheduler runs once per day with hourly
+ * precision (±59 min), which is fine for flipping subscription
+ * statuses to "expiré".
+ *
+ * Authentication: Vercel automatically adds
+ *   `Authorization: Bearer ${process.env.CRON_SECRET}`
+ * to every cron request when CRON_SECRET is set in the project
+ * environment variables. We verify that here.
+ *
+ * Where to read the output:
+ *   Vercel Dashboard → Project → Logs
+ *   (filter by Route = /api/cron/daily, or search for "[CRON DAILY]")
+ *
+ * See: https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs
+ */
 export async function GET(request: NextRequest) {
+  const startedAt = new Date();
+  const tag = "[CRON DAILY]";
+
   try {
-    // Check authorization from header OR query parameter
     const authHeader = request.headers.get("authorization");
-    const queryKey = request.nextUrl.searchParams.get("key");
+    const cronSecret = process.env.CRON_SECRET;
 
-    const hasValidHeader = authHeader === `Bearer ${process.env.CRON_API_KEY}`;
-    const hasValidQuery = queryKey === process.env.CRON_API_KEY;
+    if (!cronSecret) {
+      console.error(
+        `${tag} ❌ FAILED @ ${startedAt.toISOString()} — CRON_SECRET env var is not set.`
+      );
+      return NextResponse.json(
+        { error: "Server misconfigured: CRON_SECRET is not set" },
+        { status: 500 }
+      );
+    }
 
-    if (!hasValidHeader && !hasValidQuery) {
+    if (authHeader !== `Bearer ${cronSecret}`) {
+      console.error(
+        `${tag} ❌ FAILED @ ${startedAt.toISOString()} — Unauthorized (bad or missing Authorization header).`
+      );
       return NextResponse.json(
         {
           error: "Unauthorized",
-          debug: {
-            hasHeader: !!authHeader,
-            hasQuery: !!queryKey,
-          },
+          debug: { hasHeader: !!authHeader },
         },
         { status: 401 }
       );
     }
 
-    console.log("✅ Running daily cron job...");
-    console.log("Auth method:", hasValidHeader ? "Header" : "Query parameter");
+    console.log(`${tag} ▶ START @ ${startedAt.toISOString()}`);
 
-    const now = new Date();
+    const { expiredCount, invalidatedCount } =
+      await expireOverdueSubscriptions(startedAt);
 
-    // 1. Expire subscriptions that have passed their end date
-    const expiredSubscriptions = await prisma.subscription.updateMany({
-      where: {
-        endDate: {
-          lt: now,
-        },
-        status: "actif",
-      },
-      data: {
-        status: "expiré",
-      },
-    });
+    const finishedAt = new Date();
+    const durationMs = finishedAt.getTime() - startedAt.getTime();
 
-    console.log(`📅 Expired ${expiredSubscriptions.count} subscriptions`);
-
-    // 2. Mark adherents as inactive if they have no active subscriptions
-    const adherentsWithExpiredSubscriptions = await prisma.adherent.findMany({
-      where: {
-        subscription: {
-          OR: [
-            {
-              status: "expire",
-            },
-            {
-              endDate: {
-                lt: now,
-              },
-            },
-          ],
-        },
-        isValidated: true,
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-      },
-    });
-
-    // Update validation status for adherents with expired subscriptions
-    if (adherentsWithExpiredSubscriptions.length > 0) {
-      await prisma.adherent.updateMany({
-        where: {
-          id: {
-            in: adherentsWithExpiredSubscriptions.map(
-              (a: { id: string; firstName: string; lastName: string }) => a.id
-            ),
-          },
-        },
-        data: {
-          isValidated: false,
-        },
-      });
-    }
-
+    // Single-line summary that's easy to spot in Vercel Logs.
     console.log(
-      `👥 Marked ${adherentsWithExpiredSubscriptions.length} adherents as inactive`
+      `${tag} ✅ SUCCESS @ ${finishedAt.toISOString()} — ` +
+        `expired=${expiredCount}, invalidated=${invalidatedCount}, ` +
+        `durationMs=${durationMs}`
     );
 
-    // 3. Clean up old logs or notifications (optional)
-    // Example: Delete logs older than 30 days
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    // Uncomment if you have a logs table
-    // const deletedLogs = await prisma.log.deleteMany({
-    //   where: {
-    //     createdAt: {
-    //       lt: thirtyDaysAgo,
-    //     },
-    //   },
-    // });
-    // console.log(`🗑️ Deleted ${deletedLogs.count} old logs`);
-
-    const result = {
-      timestamp: now.toISOString(),
-      expiredSubscriptions: expiredSubscriptions.count,
-      inactiveAdherents: adherentsWithExpiredSubscriptions.length,
-      status: "success",
-    };
-
-    console.log("✅ Daily cron job completed successfully:", result);
-
     return NextResponse.json({
-      message: "Daily cron job completed  successfully ✅",
-      data: result,
+      message: "Daily cron job completed successfully ✅",
+      data: {
+        startedAt: startedAt.toISOString(),
+        finishedAt: finishedAt.toISOString(),
+        durationMs,
+        expiredSubscriptions: expiredCount,
+        inactiveAdherents: invalidatedCount,
+        status: "success",
+      },
     });
   } catch (error) {
-    console.error("❌ Daily cron job error:", error);
+    const failedAt = new Date();
+    const message =
+      error instanceof Error ? error.message : "Unknown error";
+
+    console.error(
+      `${tag} ❌ FAILED @ ${failedAt.toISOString()} — ${message}`
+    );
+    // Full stack as a second line so it's easy to filter on the summary above.
+    if (error instanceof Error && error.stack) {
+      console.error(`${tag} stack:\n${error.stack}`);
+    }
+
     return NextResponse.json(
       {
         error: "Daily cron job failed",
-        details: error instanceof Error ? error.message : "Unknown error",
-        timestamp: new Date().toISOString(),
+        details: message,
+        timestamp: failedAt.toISOString(),
       },
       { status: 500 }
     );

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AdherentFormValues } from "@/types/adherent";
+import { expireOverdueSubscriptions } from "@/lib/expireSubscriptions";
 
 export async function POST(request: NextRequest) {
   try {
@@ -76,6 +77,17 @@ export async function POST(request: NextRequest) {
 // GET endpoint to retrieve all adherents
 export async function GET() {
   try {
+    // Ensure any subscriptions whose endDate has already passed are
+    // flipped from "actif" to "expiré" before we return the list.
+    // This guarantees the status filter (Actif / Expiré) is accurate
+    // even between midnight cron runs (Hobby plan runs once/day).
+    try {
+      await expireOverdueSubscriptions();
+    } catch (e) {
+      // Don't block the list if the background update fails; just log.
+      console.error("expireOverdueSubscriptions failed on GET /adherents:", e);
+    }
+
     const adherents = await prisma.adherent.findMany({
       include: {
         subscription: true,

@@ -104,6 +104,7 @@ export default function DetailsAdherent() {
         return "bg-emerald-50 text-emerald-600 border-emerald-200";
       case "suspendu":
         return "bg-amber-50 text-amber-600 border-amber-200";
+      case "expiré":
       case "expired":
         return "bg-red-50 text-red-600 border-red-200";
       default:
