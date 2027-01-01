@@ -58,9 +58,11 @@ Tiger Gym Megrine est une plateforme complète de gestion de salle de sport dév
    ```
 3. Configurez les variables d'environnement
    ```bash
-   cp .env.example .env.local
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
-   Modifiez le fichier `.env.local` avec vos informations de base de données et autres clés API nécessaires.
+   Enregistrez la valeur générée dans `JWT_SECRET` dans `.env.local`, avec `DATABASE_URL` et les autres clés API nécessaires. Générez un secret distinct pour la production et configurez-le sur toutes les instances avant le déploiement. Un secret absent ou inférieur à 32 caractères empêche la connexion.
+
+   Les sessions durent huit heures. Le changement de mot de passe ou la mise à jour du profil invalide les sessions du compte. Sur `/home`, le propriétaire peut déconnecter tous les utilisateurs, lui compris. Cette action met à jour le champ `updatedAt` de chaque compte. Les onglets visibles vérifient la session toutes les 30 secondes.
 
 4. Lancez le serveur de développement
    ```bash

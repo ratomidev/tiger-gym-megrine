@@ -27,9 +27,11 @@ function LoginForm() {
   const sessionExpired = searchParams.get("expired") === "true";
 
   // Show expired session message
-  if (sessionExpired) {
-    toast.error("Votre session a expiré. Veuillez vous reconnecter.");
-  }
+  useEffect(() => {
+    if (sessionExpired) {
+      toast.error("Votre session a expiré. Veuillez vous reconnecter.");
+    }
+  }, [sessionExpired]);
 
   /**
    * Handle form submission

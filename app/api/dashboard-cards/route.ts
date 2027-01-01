@@ -1,7 +1,10 @@
+import { checkAccess } from "@/lib/auth/service";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  const denied = await checkAccess(true);
+  if (denied) return denied;
   try {
     const now = new Date();
     const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);

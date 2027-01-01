@@ -1,3 +1,4 @@
+import { checkAccess } from "@/lib/auth/service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hash } from "bcryptjs";
@@ -38,6 +39,8 @@ function excludePassword(user: Record<string, unknown>) {
 }
 
 export async function GET() {
+  const denied = await checkAccess(true);
+  if (denied) return denied;
   try {
     const users = await getAllUsers();
     return NextResponse.json({ users });
@@ -51,6 +54,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await checkAccess(true);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const { email, password, name, phone, role } = body;

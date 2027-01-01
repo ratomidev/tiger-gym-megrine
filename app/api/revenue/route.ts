@@ -1,9 +1,12 @@
+import { checkAccess } from "@/lib/auth/service";
 import { startOfMonth, endOfMonth, addMonths, subMonths, parseISO } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
+  const denied = await checkAccess(true);
+  if (denied) return denied;
   try {
     // Récupérer le mois sélectionné de la requête
     const searchParams = request.nextUrl.searchParams;
