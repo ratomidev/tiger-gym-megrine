@@ -1,3 +1,4 @@
+import { checkAccess } from "@/lib/auth/service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AdherentFormValues } from "@/types/adherent";
@@ -75,6 +76,8 @@ export async function POST(request: NextRequest) {
 
 // GET endpoint to retrieve all adherents
 export async function GET() {
+  const denied = await checkAccess();
+  if (denied) return denied;
   try {
     const adherents = await prisma.adherent.findMany({
       include: {

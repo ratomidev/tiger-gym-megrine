@@ -1,3 +1,4 @@
+import { checkAccess } from "@/lib/auth/service";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { del } from "@vercel/blob";
@@ -7,6 +8,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await checkAccess();
+  if (denied) return denied;
   try {
     const { id } = await params;
 
@@ -42,6 +45,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await checkAccess();
+  if (denied) return denied;
   try {
     const { id } = await params;
     const data = await request.json();
@@ -191,6 +196,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await checkAccess();
+  if (denied) return denied;
   try {
     const { id } = await params;
 

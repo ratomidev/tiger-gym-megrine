@@ -1,7 +1,7 @@
 // middleware.ts
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { verifySessionToken } from "@/lib/auth/service";
+import { verifySessionToken } from "@/lib/auth/token";
 
 // Define public paths that don't require authentication
 const PUBLIC_PATHS = [
@@ -9,7 +9,8 @@ const PUBLIC_PATHS = [
   "/auth/register",
   "/register",
   "/api/auth/login",
-  "/api/auth/register",
+  "/api/auth/logout",
+  "/api/auth/me",
   "/api/register",
   "/api/upload/photo",
   "/landing",
@@ -19,7 +20,7 @@ const PUBLIC_PATHS = [
 ];
 
 // Define owner-only paths
-const OWNER_ONLY_PATHS = ["/home", "/users"];
+const OWNER_ONLY_PATHS = ["/home", "/users", "/api/users", "/api/auth/logout-all", "/api/auth/register"];
 
 // Static assets should also be public
 const isStaticAsset = (path: string) => {
@@ -65,6 +66,16 @@ export async function middleware(request: NextRequest) {
   // Get the session cookie from the request object
   // Note: In middleware, cookies are accessible synchronously from the request
   const sessionCookie = request.cookies.get("session");
+
+  if (pathname.startsWith("/api/")) {
+    // API handlers check live account state and return JSON errors.
+    const claims = sessionCookie?.value && await verifySessionToken(sessionCookie.value);
+    if (!claims) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (isOwnerOnlyPath(pathname) && claims.role !== "OWNER") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
 
   // If no session cookie exists, redirect to login
   if (!sessionCookie?.value) {

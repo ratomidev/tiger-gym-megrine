@@ -26,8 +26,8 @@ import {
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
 
-// Form validation schema (no password required for edit)
 const formSchema = z.object({
+  password: z.string().min(8, "8 caract\u00e8res minimum").or(z.literal("")).optional(),
   name: z.string().optional(),
   phone: z
     .string()
@@ -74,7 +74,7 @@ export function EditDialog({
         role: user.role || "STAFF",
       });
     }
-  }, [user, form]);
+  }, [user, form, isOpen]);
 
   // Add to both EditDialog and DeleteDialog
   useEffect(() => {
@@ -228,6 +228,16 @@ export function EditDialog({
                 {form.formState.errors.role.message}
               </p>
             )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="new-password">Nouveau mot de passe (facultatif)</Label>
+            <Input id="new-password" type="password" autoComplete="new-password"
+              {...form.register("password")} disabled={isSubmitting} />
+            <p className="text-sm text-destructive">{form.formState.errors.password?.message}</p>
+            <p className="text-sm text-muted-foreground">
+              Enregistrer ces modifications d&eacute;connectera cet utilisateur de tous ses appareils.
+            </p>
           </div>
 
           <DialogFooter>
